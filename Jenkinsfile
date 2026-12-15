@@ -3,39 +3,72 @@ pipeline {
     agent any
 
     environment {
-        REGISTRY = "localhost:5000"
-        IMAGE_NAME = "abh-app"
+        PYTHON = 'C:\\Users\\student\\AppData\\Local\\Python\\bin\\python.exe'
+        DOCKER_IMAGE = 'varun-app'
+        DOCKER_TAG = 'latest'
+        DOCKERHUB_CREDENTIALS = 'dockerhub-credentials'
+        DOCKERHUB_USERNAME = 'YOUR_DOCKERHUB_USERNAME'
     }
 
     stages {
+
         stage('1. Checkout Code') {
             steps {
                 checkout scm
+                echo 'Code checkout successful!'
             }
         }
 
         stage('2. Application Build & Test') {
             steps {
-                bat 'C:\\Users\\vvce\\AppData\\Local\\Python\\bin\\python.exe'
+                bat '''
+                    "%PYTHON%" --version
+                    "%PYTHON%" -m pip install --upgrade pip
+                    "%PYTHON%" -m pip install -r requirements.txt
+                '''
+
+                // Run tests if pytest is configured
+                bat '''
+                    "%PYTHON%" -m pytest
+                '''
             }
         }
 
         stage('3. Build & Tag Docker Image') {
             steps {
-                bat "docker build -t ${REGISTRY}/${IMAGE_NAME}:${BUILD_NUMBER} ."
+                bat '''
+                    docker --version
+                    docker build -t %DOCKERHUB_USERNAME%/%DOCKER_IMAGE%:%DOCKER_TAG% .
+                '''
             }
         }
 
         stage('4. Push Image to Registry') {
             steps {
-                bat "docker push ${REGISTRY}/${IMAGE_NAME}:${BUILD_NUMBER}"
-                  }
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: "${DOCKERHUB_CREDENTIALS}",
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    bat '''
+                        echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin
+                        docker push %DOCKERHUB_USERNAME%/%DOCKER_IMAGE%:%DOCKER_TAG%
+                        docker logout
+                    '''
+                }
+            }
         }
     }
 
     post {
         success {
-            echo "Pipeline succeeded! Image ${REGISTRY}/${IMAGE_NAME}:${BUILD_NUMBER} is available locally and in the registry."
+            echo 'Pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check Console Output.'
         }
     }
 }
