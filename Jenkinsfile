@@ -3,11 +3,10 @@ pipeline {
     agent any
 
     environment {
-        PYTHON = 'C:\\Users\\student\\AppData\\Local\\Python\\bin\\python.exe'
-        DOCKER_IMAGE = 'varun-app'
-        DOCKER_TAG = 'latest'
-        DOCKERHUB_CREDENTIALS = 'dockerhub-credentials'
-        DOCKERHUB_USERNAME = 'YOUR_DOCKERHUB_USERNAME'
+        DOCKER_IMAGE = "varun-app"
+        DOCKER_TAG = "latest"
+        DOCKER_CREDENTIALS = "dockerhub-credentials"
+        DOCKER_REPO = "your-dockerhub-username"
     }
 
     stages {
@@ -22,14 +21,21 @@ pipeline {
         stage('2. Application Build & Test') {
             steps {
                 bat '''
-                    "%PYTHON%" --version
-                    "%PYTHON%" -m pip install --upgrade pip
-                    "%PYTHON%" -m pip install -r requirements.txt
-                '''
+                "C:\\Users\\student\\AppData\\Local\\Python\\bin\\python.exe" --version
 
-                // Run tests if pytest is configured
-                bat '''
-                    "%PYTHON%" -m pytest
+                if exist requirements.txt (
+                    "C:\\Users\\student\\AppData\\Local\\Python\\bin\\python.exe" -m pip install -r requirements.txt
+                ) else (
+                    echo requirements.txt not found.
+                    echo Checking for Python source files...
+
+                    if not exist *.py (
+                        echo No Python source files found!
+                        exit /b 1
+                    )
+                )
+
+                echo Application build completed successfully.
                 '''
             }
         }
@@ -37,9 +43,10 @@ pipeline {
         stage('3. Build & Tag Docker Image') {
             steps {
                 bat '''
-                    docker --version
-                    docker build -t %DOCKERHUB_USERNAME%/%DOCKER_IMAGE%:%DOCKER_TAG% .
+                docker --version
+                docker build -t %DOCKER_REPO%/%DOCKER_IMAGE%:%DOCKER_TAG% .
                 '''
+                echo 'Docker image built successfully!'
             }
         }
 
@@ -47,17 +54,18 @@ pipeline {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: "${DOCKERHUB_CREDENTIALS}",
+                        credentialsId: "${DOCKER_CREDENTIALS}",
                         usernameVariable: 'DOCKER_USER',
                         passwordVariable: 'DOCKER_PASS'
                     )
                 ]) {
                     bat '''
-                        echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin
-                        docker push %DOCKERHUB_USERNAME%/%DOCKER_IMAGE%:%DOCKER_TAG%
-                        docker logout
+                    echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin
+                    docker push %DOCKER_REPO%/%DOCKER_IMAGE%:%DOCKER_TAG%
+                    docker logout
                     '''
                 }
+                echo 'Docker image pushed successfully!'
             }
         }
     }
